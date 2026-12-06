@@ -57,27 +57,19 @@ td input.n{width:90px;text-align:right}
 </aside>
 <div id="ov"></div>
 <nav id="nav">
-  <button data-t="imp" class="on">Impor iSeller</button>
+  <button data-t="imp" class="on">Input foto</button>
   <button data-t="trx">Transaksi &amp; Ekspor</button>
   <button data-t="set">Akun &amp; Cadangan</button>
 </nav>
 <main>
 <section id="imp" class="on">
   <div class="box">
-    <p class="mu">Unggah satu file CSV laporan penjualan dari satu akun iSeller. Ulangi untuk akun lain. Hanya ekspor pesanan yang sudah dibayar.</p>
-    <label for="akun">Akun iSeller asal file</label><select id="akun"></select>
-    <label for="f">File CSV</label><input type="file" id="f" accept=".csv,text/csv">
-    <div id="map" style="display:none">
-      <p class="mu">Pilih kolom di file Anda yang sesuai:</p>
-      <div class="grid">
-        <div><label for="c0">Tanggal</label><select id="c0"></select></div>
-        <div><label for="c1">ID pesanan</label><select id="c1"></select></div>
-        <div><label for="c2">Nama item</label><select id="c2"></select></div>
-        <div><label for="c3">Jumlah (qty)</label><select id="c3"></select></div>
-        <div><label for="c4">Harga satuan</label><select id="c4"></select></div>
-      </div>
-      <p><button class="b" id="go">Impor</button></p>
-    </div>
+    <p class="mu">Foto nota atau layar penjualan dibaca dengan OCR (Mistral). Hasilnya masuk ke tab Transaksi dan bisa diperiksa serta diedit sebelum diekspor.</p>
+    <label for="akun">Sumber foto (outlet/akun)</label><select id="akun"></select>
+    <label for="jn">Jenis foto</label><select id="jn"><option value="">Otomatis (dari nama item)</option><option value="Kue">Laporan Kue</option><option value="UMKM">Laporan UMKM</option></select>
+    <label for="dd">Tanggal bawaan (dipakai kalau tanggal tidak terbaca di foto)</label><input type="date" id="dd">
+    <label for="f">Foto (boleh banyak)</label><input type="file" id="f" accept="image/*" multiple>
+    <p><button class="b" id="go">Baca foto</button></p>
     <p id="msg" role="status"></p>
   </div>
 </section>
@@ -94,7 +86,7 @@ td input.n{width:90px;text-align:right}
     </div>
     <p class="mu">Baris dengan nama berisi “lkp” atau “totebag” (huruf besar/kecil tidak berpengaruh) masuk Laporan Kue, selain itu Laporan UMKM. Kolom Laporan bisa diubah manual.</p>
     <div class="tw"><table>
-      <thead><tr><th>Status</th><th>Akun</th><th>Tanggal</th><th>Produk</th><th>Qty</th><th>Harga satuan</th><th>Laporan</th><th>Subtotal</th><th></th></tr></thead>
+      <thead><tr><th>Status</th><th>Akun</th><th>Tanggal</th><th>Produk</th><th>Qty</th><th>Harga satuan</th><th>Laporan</th><th>Subtotal</th><th>Cek</th><th></th></tr></thead>
       <tbody id="tb"></tbody>
     </table></div>
     <p id="sum" style="font-weight:600"></p>
@@ -106,6 +98,19 @@ td input.n{width:90px;text-align:right}
     <h2 style="font-size:16px;margin:0 0 6px">Akun iSeller dan tujuannya</h2>
     <p class="mu">Beberapa akun boleh diarahkan ke tujuan yang sama (misalnya dua akun ke PROB).</p>
     <div id="ak"></div>
+  </div>
+  <div class="box">
+    <h2 style="font-size:16px;margin:0 0 6px">Tabel singkatan dan harga</h2>
+    <p class="mu">Kode di nota (misalnya ORI, CP) diubah otomatis ke nama varian, dan harga dipakai untuk memeriksa hasil bacaan. Kolom Laporan menentukan masuk Kue atau UMKM. Item yang tidak ada di tabel ini masuk UMKM, kecuali namanya mengandung LKP atau totebag.</p>
+    <div class="tw"><table><thead><tr><th>Kode di nota</th><th>Nama varian</th><th>Harga</th><th>Laporan</th><th></th></tr></thead><tbody id="vt"></tbody></table></div>
+    <p><button class="b g" id="va">Tambah baris</button></p>
+  </div>
+  <div class="box">
+    <h2 style="font-size:16px;margin:0 0 6px">Pembaca foto (Mistral OCR)</h2>
+    <p class="mu">Kunci API disimpan hanya di browser ini dan tidak ikut cadangan. Jangan taruh di repo GitHub. Sebaiknya pasang batas biaya di akun Alibaba Cloud Anda.</p>
+    <label for="api_url">Alamat API OCR</label><input id="api_url" style="width:100%" placeholder="https://api.mistral.ai/v1/ocr">
+    <label for="api_key">Kunci API</label><input id="api_key" type="password" style="width:100%" autocomplete="off">
+    <label for="api_model">Nama model OCR</label><input id="api_model" style="width:100%">
   </div>
   <div class="box">
     <h2 style="font-size:16px;margin:0 0 6px">Cadangan data</h2>
@@ -122,46 +127,61 @@ const TUJ=['PROB','LMJ','MANGLI','KAMPUS'];
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const rp=n=>'Rp'+Math.round(n).toLocaleString('id-ID');
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
-const S={rows:load('rows',[]),akun:load('akun',[{n:'PROB 1',t:'PROB'},{n:'PROB 2',t:'PROB'},{n:'LMJ',t:'LMJ'},{n:'MANGLI',t:'MANGLI'},{n:'KAMPUS',t:'KAMPUS'}])};
-function save(){try{localStorage.setItem('rows',JSON.stringify(S.rows));localStorage.setItem('akun',JSON.stringify(S.akun))}catch(e){alert('Browser tidak bisa menyimpan data. Unduh cadangan sekarang.')}}
-const route=n=>/lkp|totebag/i.test(n)?'Kue':'UMKM';
+const DEF=[['ORI','ORIGINAL',36000],['CP','CHOCOPANDAN',38000],['CC','CHOCOCOOKIES',38000],['BR','BROWNIES',40000],['BF','BLACKFOREST',40000],['TC','TRIPLECHOCOLATE',42000],['BG','GULUNG CHOCOCHEESE',50000],['MINI ORI','ORI MINI',19000],['MINI CP','CP MINI',20000],['MINI BF','BF MINI',22000],['CHK','CHIFFON C.KEJU',36000],['SPUNBUN','SPUNBUN 2000',2000]].map(x=>({kode:x[0],nama:x[1],harga:x[2],lap:'Kue'}));
+const S={varian:load('varian',DEF),rows:load('rows',[]),akun:load('akun',[{n:'PROB 1',t:'PROB'},{n:'PROB 2',t:'PROB'},{n:'LMJ',t:'LMJ'},{n:'MANGLI',t:'MANGLI'},{n:'KAMPUS',t:'KAMPUS'}])};
+function save(){try{localStorage.setItem('rows',JSON.stringify(S.rows));localStorage.setItem('akun',JSON.stringify(S.akun));localStorage.setItem('varian',JSON.stringify(S.varian))}catch(e){alert('Browser tidak bisa menyimpan data. Unduh cadangan sekarang.')}}
+const nz=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+function kenal(n){const k=nz(n);return k?(S.varian.find(v=>nz(v.kode)==k||nz(v.nama)==k)||null):null}
+function route(n){const v=kenal(n);return v?v.lap:/lkp|totebag/i.test(n)?'Kue':'UMKM'}
+function cek(r){const v=kenal(r.produk);return v&&v.harga&&r.harga&&r.harga!=v.harga?'Harga '+rp(r.harga)+', tabel '+rp(v.harga):''}
 
 /* tab */
 $('#nav').onclick=e=>{const t=e.target.dataset.t;if(!t)return;document.querySelectorAll('section,nav button').forEach(x=>x.classList.remove('on'));$('#'+t).classList.add('on');e.target.classList.add('on');if(t=='trx')render()};
 
-/* CSV */
-function parseCSV(t){const first=t.split(/\r?\n/)[0],d=first.split(';').length>first.split(',').length?';':',';const r=[];let row=[],c='',q=false;
-for(let i=0;i<t.length;i++){const ch=t[i];
- if(q){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}
- else if(ch=='"')q=true;
- else if(ch==d){row.push(c);c=''}
- else if(ch=='\n'||ch=='\r'){if(ch=='\r'&&t[i+1]=='\n')i++;row.push(c);r.push(row);row=[];c=''}
- else c+=ch}
-if(c||row.length){row.push(c);r.push(row)}
-return r.filter(x=>x.some(v=>v.trim()))}
-function tgl(s){s=String(s).trim();let m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[0];
-m=s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);return m?m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'):''}
-const num=s=>{const v=parseInt(String(s).replace(/[^\d-]/g,''),10);return isNaN(v)?0:v};
-
-let P=null;
-const guess=[/tanggal|date|waktu|time/i,/order|pesanan|nomor|no\.?\s|receipt|id/i,/item|produk|product|nama|name/i,/qty|jumlah|quantity/i,/harga|price/i];
-$('#f').onchange=async e=>{const f=e.target.files[0];if(!f)return;
- P=parseCSV(await f.text());if(P.length<2){$('#msg').textContent='File kosong atau tidak terbaca.';return}
- const h=P[0].map(x=>x.trim());
- for(let i=0;i<5;i++){const s=$('#c'+i);s.innerHTML='<option value="-1">(tidak ada)</option>'+h.map((x,j)=>`<option value="${j}">${esc(x)}</option>`).join('');
-  const g=h.findIndex(x=>guess[i].test(x));if(g>=0)s.value=g}
- $('#map').style.display='block';$('#msg').textContent=(P.length-1)+' baris terbaca.'};
-$('#go').onclick=()=>{
- const c=[0,1,2,3,4].map(i=>+$('#c'+i).value),a=$('#akun').value;
- if(c[0]<0||c[2]<0||c[3]<0){$('#msg').textContent='Kolom tanggal, nama item, dan qty wajib dipilih.';return}
- const seen={},have=new Set(S.rows.map(r=>r.k));let add=0,dup=0,bad=0;
- P.slice(1).forEach((r,i)=>{const id=c[1]>=0?(r[c[1]]||'').trim():'r'+i;seen[id]=(seen[id]||0)+1;
-  const k=a+'|'+id+'|'+seen[id];if(have.has(k)){dup++;return}
-  const d=tgl(r[c[0]]),qty=num(r[c[3]]),nm=(r[c[2]]||'').trim();
-  if(!d||!nm||!qty){bad++;return}
-  const o={tgl:d,produk:nm.toUpperCase(),qty,harga:c[4]>=0?num(r[c[4]]):0,lap:route(nm)};
-  S.rows.push({k,akun:a,src:'iseller',raw:{...o},ed:{},...o});add++});
- save();$('#msg').textContent=`Selesai: ${add} baris baru, ${dup} sudah ada (dilewati, editan tidak ditimpa), ${bad} baris tidak valid.`};
+/* baca foto */
+function tgl(s){s=String(s||'').trim();const m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[0]:''}
+const num=s=>{const v=parseInt(String(s==null?'':s).replace(/[^\d-]/g,''),10);return isNaN(v)?0:v};
+const msg=t=>{$('#msg').textContent=t};
+$('#dd').value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+function cfg(){const a=load('api',{}),old=/aliyuncs|dashscope/i.test(a.url||'');return{url:(!old&&a.url)||'https://api.mistral.ai/v1/ocr',key:a.key||'',model:(!old&&a.model)||'mistral-ocr-latest'}}
+['url','key','model'].forEach(k=>{const e=$('#api_'+k);e.value=cfg()[k];
+ e.onchange=()=>{const x=load('api',{});x[k]=e.value.trim();try{localStorage.setItem('api',JSON.stringify(x))}catch(z){}}});
+const PROMPT='Ini foto nota tulisan tangan penjualan harian. Untuk setiap baris produk yang laku, ambil: produk (kode atau nama persis seperti tertulis), qty = angka di kolom laku, jumlah = nominal rupiah di kolom jumlah pada baris yang sama (0 jika kosong), dan tanggal YYYY-MM-DD jika terlihat. Lewati baris yang tidak laku, baris total, dan catatan kas (TF, setor, sisa kemarin). Jangan menebak nilai yang tidak terbaca.';
+function img64(f){return new Promise((ok,no)=>{const u=URL.createObjectURL(f),i=new Image();
+ i.onload=()=>{const k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);
+  c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.85))};
+ i.onerror=()=>no(new Error('Foto tidak bisa dibuka'));i.src=u})}
+const SCHEMA={type:'json_schema',json_schema:{name:'penjualan',strict:false,schema_definition:{type:'object',properties:{items:{type:'array',items:{type:'object',properties:{tanggal:{type:'string'},produk:{type:'string'},qty:{type:'integer'},jumlah:{type:'integer'}},required:['produk','qty']}}},required:['items']}}};
+async function ocr(dataUrl){const a=cfg();
+ const call=b=>fetch(a.url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+a.key},body:JSON.stringify(b)});
+ const base={model:a.model,document:{type:'image_url',image_url:dataUrl},table_format:'markdown'};
+ let r=await call({...base,document_annotation_format:SCHEMA,document_annotation_prompt:PROMPT});
+ if(!r.ok&&r.status>=400&&r.status<500&&r.status!=401&&r.status!=403&&r.status!=429)r=await call(base);
+ if(!r.ok)throw new Error('API '+r.status+': '+(await r.text()).slice(0,200));
+ return r.json()}
+function items(j){
+ try{const d=JSON.parse(j.document_annotation);if(d&&Array.isArray(d.items)&&d.items.length)return d.items}catch(e){}
+ const out=[];let H=null;
+ (j.pages||[]).forEach(pg=>String(pg.markdown||'').split('\n').forEach(l=>{l=l.trim();if(!l.startsWith('|')){H=null;return}
+  const c=l.replace(/^\||\|$/g,'').split('|').map(x=>x.trim());
+  if(c.every(x=>x===''||/^:?-+:?$/.test(x)))return;
+  if(!H){const f=re=>c.findIndex(x=>re.test(x));H={p:f(/item|produk|nama|barang|varian/i),q:f(/laku|qty|banyak|pcs/i),h:f(/harga|price/i),j:f(/jumlah|total/i),t:f(/tanggal|tgl|date/i)};if(H.p<0||H.q<0)H=null;return}
+  out.push({produk:c[H.p],qty:c[H.q],harga:H.h>=0?c[H.h]:0,jumlah:H.j>=0?c[H.j]:0,tanggal:H.t>=0?c[H.t]:null})}));
+ return out}
+$('#go').onclick=async()=>{
+ if(!cfg().key){msg('Isi kunci API Mistral dulu di tab Akun & Cadangan.');return}
+ const fs=[...$('#f').files];if(!fs.length){msg('Pilih foto dulu.');return}
+ const ak=$('#akun').value,dd=$('#dd').value;let add=0,dup=0,fail=0,err='';
+ for(let n=0;n<fs.length;n++){const f=fs[n],h=ak+'|'+f.name+'|'+f.size+'|'+f.lastModified;
+  msg('Membaca foto '+(n+1)+' dari '+fs.length+'...');
+  if(S.rows.some(r=>r.k.startsWith(h+'|'))){dup++;continue}
+  try{const its=items(await ocr(await img64(f)));if(!its.length)throw new Error('Tidak ada baris item yang terbaca');
+   its.forEach((x,i)=>{const nm=String(x.produk||'').trim(),qty=num(x.qty);if(!nm||!qty){fail++;return}
+    const v=kenal(nm),jm=num(x.jumlah),hg=num(x.harga)||(jm?Math.round(jm/qty):(v?v.harga:0));
+    const o={tgl:tgl(x.tanggal)||dd,produk:v?v.nama:nm.toUpperCase(),qty,harga:hg,lap:$('#jn').value||(v?v.lap:route(nm))};
+    S.rows.push({k:h+'|'+i,akun:ak,src:'ocr',raw:{...o},ed:{},...o});add++})}
+  catch(e){fail++;err=e.message}}
+ save();msg(add+' baris masuk ke tab Transaksi (periksa dulu), '+dup+' foto sudah pernah dibaca, '+fail+' gagal/tidak terbaca.'+(err?' Kesalahan terakhir: '+err+(/fetch/i.test(err)?' (kemungkinan diblokir browser; lihat catatan CORS)':''):''))};
 
 /* tabel */
 function view(){const f=$('#fl').value,a=$('#d1').value,b=$('#d2').value;
@@ -169,14 +189,15 @@ function view(){const f=$('#fl').value,a=$('#d1').value,b=$('#d2').value;
 function render(){
  const rs=view();
  $('#tb').innerHTML=rs.map(r=>{const e=Object.keys(r.ed).length,k=esc(r.k);
-  return `<tr><td><span class="tg ${e?'e':''}">${e?'Diedit manual':r.src=='iseller'?'Dari iSeller':'Manual'}</span></td><td>${esc(r.akun)}</td>
+  return `<tr><td><span class="tg ${e?'e':''}">${e?'Diedit manual':r.src=='ocr'?'Dari foto (OCR)':r.src=='iseller'?'Dari iSeller':'Manual'}</span></td><td>${esc(r.akun)}</td>
   <td><input type="date" value="${r.tgl}" data-k="${k}" data-f="tgl" aria-label="Tanggal"></td>
   <td><input value="${esc(r.produk)}" data-k="${k}" data-f="produk" aria-label="Produk"></td>
   <td><input class="n" type="number" value="${r.qty}" data-k="${k}" data-f="qty" aria-label="Qty"></td>
   <td><input class="n" type="number" value="${r.harga}" data-k="${k}" data-f="harga" aria-label="Harga satuan"></td>
   <td><select data-k="${k}" data-f="lap" aria-label="Laporan"><option${r.lap=='Kue'?' selected':''}>Kue</option><option${r.lap=='UMKM'?' selected':''}>UMKM</option></select></td>
   <td>${rp(r.qty*r.harga)}</td>
-  <td>${r.raw&&e?`<button class="b g" data-rs="${k}" title="Kembalikan ke data asli">Kembalikan</button> `:''}<button class="b g" data-del="${k}">Hapus</button></td></tr>`}).join('')||'<tr><td colspan="9" class="mu">Belum ada transaksi. Impor file CSV atau tambah baris.</td></tr>';
+  <td>${cek(r)?`<span class="tg e">⚠ ${esc(cek(r))}</span>`:''}</td>
+  <td>${r.raw&&e?`<button class="b g" data-rs="${k}" title="Kembalikan ke data asli">Kembalikan</button> `:''}<button class="b g" data-del="${k}">Hapus</button></td></tr>`}).join('')||'<tr><td colspan="10" class="mu">Belum ada transaksi. Impor file CSV atau tambah baris.</td></tr>';
  $('#sum').textContent='Total tampil: '+rs.reduce((s,r)=>s+r.qty,0)+' item, '+rp(rs.reduce((s,r)=>s+r.qty*r.harga,0))}
 ['fl','d1','d2'].forEach(i=>$('#'+i).onchange=render);
 $('#tb').onchange=e=>{const t=e.target,r=S.rows.find(x=>x.k==t.dataset.k);if(!r)return;const f=t.dataset.f;
@@ -202,7 +223,7 @@ $('#ak').onchange=e=>{const d=e.target.dataset,a=S.akun[d.i];if(!a)return;
 /* cadangan */
 $('#bk').onclick=()=>dl(new Blob([JSON.stringify(S)],{type:'application/json'}),'cadangan-laporan.json');
 $('#rs').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d.rows)||!Array.isArray(d.akun))throw 0;
- if(!confirm('Ganti semua data di browser ini dengan isi cadangan?'))return;S.rows=d.rows;S.akun=d.akun;save();drawAkun();render()}catch(x){alert('File cadangan tidak valid.')}};
+ if(!confirm('Ganti semua data di browser ini dengan isi cadangan?'))return;S.rows=d.rows;S.akun=d.akun;if(Array.isArray(d.varian))S.varian=d.varian;save();drawAkun();drawVarian();render()}catch(x){alert('File cadangan tidak valid.')}};
 function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 
 /* ekspor Excel: formula SUM, bukan angka mati */
@@ -237,19 +258,23 @@ setTh(document.documentElement.dataset.theme||'light');
 
 /* panel samping cara pakai */
 const SL=[
-['1. Siapkan file dari iSeller','Di iSeller, ekspor laporan penjualan ke CSV. Buat satu file per akun, dan hanya untuk pesanan yang sudah dibayar.'],
-['2. Impor ke web','Buka tab Impor iSeller, pilih akun asal file, unggah CSV, lalu pilih kolom tanggal, ID pesanan, nama item, qty, dan harga. Klik Impor. File yang sama boleh diimpor ulang tanpa data ganda.'],
-['3. Periksa dan koreksi','Di tab Transaksi & Ekspor, ubah tanggal, produk, qty, atau harga langsung di tabel. Baris diberi penanda Dari iSeller atau Diedit manual, dan tombol Kembalikan mengembalikan ke data asli.'],
+['1. Isi pengaturan sekali saja','Buka tab Akun & Cadangan, isi kunci API Mistral (alamat dan model sudah terisi), lalu cek tabel singkatan dan harga: kode di nota seperti ORI atau CP diubah ke nama varian. Kunci hanya disimpan di browser ini.'],
+['2. Foto nota atau layar penjualan','Di tab Input foto, pilih sumber (outlet/akun) dan jenis foto (Kue atau UMKM), pilih satu atau beberapa foto, lalu klik Baca foto. Foto yang sama tidak dibaca dua kali.'],
+['3. Periksa hasil bacaan','Hasil masuk ke tab Transaksi dengan penanda Dari foto (OCR). Cek tanggal, produk, qty, dan harga. Tanda ⚠ muncul kalau harga berbeda dari tabel, tanda hasil OCR kemungkinan keliru. Edit langsung di tabel, tombol Kembalikan mengembalikan ke hasil bacaan awal.'],
 ['4. Laporan Kue dan UMKM','Item yang namanya mengandung LKP atau totebag masuk Laporan Kue, selebihnya Laporan UMKM. Kalau salah, ubah kolom Laporan pada baris itu.'],
-['5. Ekspor ke Excel','Pilih rentang tanggal, lalu klik Ekspor Laporan_Kue.xlsx atau Laporan_UMKM.xlsx. Total di file memakai rumus, jadi tetap benar kalau Anda edit di Excel.'],
-['6. Simpan cadangan','Data tersimpan di browser ini saja. Di tab Akun & Cadangan, klik Unduh cadangan secara berkala, dan jangan unggah file data ke GitHub.']];
+['5. Ekspor ke Excel','Pilih rentang tanggal, lalu klik Ekspor Laporan_Kue.xlsx atau Laporan_UMKM.xlsx. Total di file memakai rumus.'],
+['6. Simpan cadangan','Data tersimpan di browser ini saja. Unduh cadangan secara berkala, dan jangan unggah file data ke GitHub.']];
 $('#dl').innerHTML=SL.map(x=>`<li><b>${x[0].replace(/^\d+\.\s*/,'')}</b>${x[1]}</li>`).join('');
 function dr(o){$('#dr').classList.toggle('on',o);$('#ov').classList.toggle('on',o);$('#help').setAttribute('aria-expanded',o);if(o)$('#dx').focus()}
 $('#help').onclick=()=>dr(!$('#dr').classList.contains('on'));
 $('#dx').onclick=$('#ov').onclick=()=>dr(false);
 document.addEventListener('keydown',e=>{if(e.key=='Escape')dr(false)});
 
-drawAkun();render();
+function drawVarian(){$('#vt').innerHTML=S.varian.map((v,i)=>`<tr><td><input value="${esc(v.kode)}" data-i="${i}" data-g="kode" aria-label="Kode"></td><td><input value="${esc(v.nama)}" data-i="${i}" data-g="nama" aria-label="Nama varian"></td><td><input class="n" type="number" value="${v.harga}" data-i="${i}" data-g="harga" aria-label="Harga"></td><td><select data-i="${i}" data-g="lap" aria-label="Laporan"><option${v.lap=='Kue'?' selected':''}>Kue</option><option${v.lap=='UMKM'?' selected':''}>UMKM</option></select></td><td><button class="b g" data-vd="${i}">Hapus</button></td></tr>`).join('')}
+$('#vt').onchange=e=>{const d=e.target.dataset,v=S.varian[d.i];if(!v)return;v[d.g]=d.g=='harga'?(+e.target.value||0):d.g=='lap'?e.target.value:e.target.value.trim().toUpperCase();save()};
+$('#vt').onclick=e=>{const i=e.target.dataset.vd;if(i==null)return;S.varian.splice(+i,1);save();drawVarian()};
+$('#va').onclick=()=>{S.varian.push({kode:'',nama:'',harga:0,lap:'Kue'});save();drawVarian()};
+drawVarian();drawAkun();render();
 </script>
 </body>
 </html>
