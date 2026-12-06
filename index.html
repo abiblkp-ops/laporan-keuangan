@@ -4,14 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Laporan Keuangan Harian</title>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('tema')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')}catch(e){document.documentElement.dataset.theme='light'}</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <style>
 :root{--bg:#f4f6f8;--card:#fff;--tx:#1b2430;--mu:#5d6b7a;--ac:#0f5c78;--ln:#d9e0e6;--wa:#b45309}
-@media(prefers-color-scheme:dark){:root{--bg:#12171c;--card:#1b232b;--tx:#e6ebf0;--mu:#93a1af;--ac:#5bb6d6;--ln:#2d3944;--wa:#f0b35a}}
+:root[data-theme="dark"]{--bg:#12171c;--card:#1b232b;--tx:#e6ebf0;--mu:#93a1af;--ac:#5bb6d6;--ln:#2d3944;--wa:#f0b35a;color-scheme:dark}
+dialog{background:var(--card);color:var(--tx);border:1px solid var(--ln);border-radius:10px;width:min(520px,92vw);padding:20px}
+dialog h2{font-size:18px;margin:0 0 8px}
+dialog p{margin:0 0 16px;min-height:90px}
+.tn{display:flex;gap:8px;align-items:center}
+.tn span{flex:1;text-align:center;color:var(--mu);font-size:13px}
+button.b:disabled{opacity:.4;cursor:default}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,Segoe UI,Arial,sans-serif}
-header{padding:16px 20px;border-bottom:1px solid var(--ln);background:var(--card)}
-h1{font-size:19px;margin:0}
+header{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--ln);background:var(--card)}
+h1{font-size:19px;margin:0;flex:1}
 nav{display:flex;gap:4px;padding:10px 20px 0;flex-wrap:wrap}
 nav button{border:0;background:none;color:var(--mu);padding:8px 14px;font:inherit;cursor:pointer;border-bottom:2px solid transparent}
 nav button.on{color:var(--ac);border-color:var(--ac);font-weight:600}
@@ -36,7 +43,15 @@ td input.n{width:90px;text-align:right}
 </style>
 </head>
 <body>
-<header><h1>Laporan Keuangan Harian</h1></header>
+<header>
+  <button class="b g" id="help">Cara pakai</button>
+  <h1>Laporan Keuangan Harian</h1>
+  <button class="b g" id="th">Mode gelap</button>
+</header>
+<dialog id="tut" aria-labelledby="tt">
+  <h2 id="tt"></h2><p id="tp"></p>
+  <div class="tn"><button class="b g" id="pv">Sebelumnya</button><span id="dots"></span><button class="b" id="nx">Berikutnya</button><button class="b g" id="cl">Tutup</button></div>
+</dialog>
 <nav id="nav">
   <button data-t="imp" class="on">Impor iSeller</button>
   <button data-t="trx">Transaksi &amp; Ekspor</button>
@@ -210,6 +225,27 @@ async function exp(lap){
  ws.views=[{state:'frozen',xSplit:1,ySplit:1}];
  dl(new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'Laporan_'+lap+'.xlsx')}
 $('#xk').onclick=()=>exp('Kue');$('#xu').onclick=()=>exp('UMKM');
+
+/* tema */
+function setTh(t){document.documentElement.dataset.theme=t;try{localStorage.setItem('tema',t)}catch(e){}$('#th').textContent=t=='dark'?'Mode terang':'Mode gelap'}
+$('#th').onclick=()=>setTh(document.documentElement.dataset.theme=='dark'?'light':'dark');
+setTh(document.documentElement.dataset.theme||'light');
+
+/* slide cara pakai */
+const SL=[
+['1. Siapkan file dari iSeller','Di iSeller, ekspor laporan penjualan ke CSV. Buat satu file per akun, dan hanya untuk pesanan yang sudah dibayar.'],
+['2. Impor ke web','Buka tab Impor iSeller, pilih akun asal file, unggah CSV, lalu pilih kolom tanggal, ID pesanan, nama item, qty, dan harga. Klik Impor. File yang sama boleh diimpor ulang tanpa data ganda.'],
+['3. Periksa dan koreksi','Di tab Transaksi & Ekspor, ubah tanggal, produk, qty, atau harga langsung di tabel. Baris diberi penanda Dari iSeller atau Diedit manual, dan tombol Kembalikan mengembalikan ke data asli.'],
+['4. Laporan Kue dan UMKM','Item yang namanya mengandung LKP atau totebag masuk Laporan Kue, selebihnya Laporan UMKM. Kalau salah, ubah kolom Laporan pada baris itu.'],
+['5. Ekspor ke Excel','Pilih rentang tanggal, lalu klik Ekspor Laporan_Kue.xlsx atau Laporan_UMKM.xlsx. Total di file memakai rumus, jadi tetap benar kalau Anda edit di Excel.'],
+['6. Simpan cadangan','Data tersimpan di browser ini saja. Di tab Akun & Cadangan, klik Unduh cadangan secara berkala, dan jangan unggah file data ke GitHub.']];
+let si=0;
+function slide(){$('#tt').textContent=SL[si][0];$('#tp').textContent=SL[si][1];$('#pv').disabled=!si;$('#nx').textContent=si==SL.length-1?'Selesai':'Berikutnya';$('#dots').textContent=(si+1)+' dari '+SL.length}
+$('#help').onclick=()=>{si=0;slide();$('#tut').showModal()};
+$('#nx').onclick=()=>{if(si==SL.length-1)$('#tut').close();else{si++;slide()}};
+$('#pv').onclick=()=>{if(si>0){si--;slide()}};
+$('#cl').onclick=()=>$('#tut').close();
+$('#tut').onkeydown=e=>{if(e.key=='ArrowRight')$('#nx').click();if(e.key=='ArrowLeft')$('#pv').click()};
 
 drawAkun();render();
 </script>
