@@ -147,10 +147,11 @@ function cfg(){const a=load('api',{}),old=/aliyuncs|dashscope/i.test(a.url||'');
 ['url','key','model'].forEach(k=>{const e=$('#api_'+k);e.value=cfg()[k];
  e.onchange=()=>{const x=load('api',{});x[k]=e.value.trim();try{localStorage.setItem('api',JSON.stringify(x))}catch(z){}}});
 const PROMPT='Ini foto nota tulisan tangan penjualan harian. Untuk setiap baris produk yang laku, ambil: produk (kode atau nama persis seperti tertulis), qty = angka di kolom laku, jumlah = nominal rupiah di kolom jumlah pada baris yang sama (0 jika kosong), dan tanggal YYYY-MM-DD jika terlihat. Lewati baris yang tidak laku, baris total, dan catatan kas (TF, setor, sisa kemarin). Jangan menebak nilai yang tidak terbaca.';
-function img64(f){return new Promise((ok,no)=>{const u=URL.createObjectURL(f),i=new Image();
- i.onload=()=>{const k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);
-  c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.85))};
- i.onerror=()=>no(new Error('Foto tidak bisa dibuka'));i.src=u})}
+async function img64(f){let b;
+ try{b=await createImageBitmap(f)}
+ catch(e){b=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('Foto tidak bisa dibuka'));i.src=r.result};r.onerror=()=>no(new Error('Foto tidak bisa dibaca'));r.readAsDataURL(f)})}
+ const w=b.width,h=b.height,k=Math.min(1,1600/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
+ c.getContext('2d').drawImage(b,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.85)}
 const SCHEMA={type:'json_schema',json_schema:{name:'penjualan',strict:false,schema_definition:{type:'object',properties:{items:{type:'array',items:{type:'object',properties:{tanggal:{type:'string'},produk:{type:'string'},qty:{type:'integer'},jumlah:{type:'integer'}},required:['produk','qty']}}},required:['items']}}};
 async function ocr(dataUrl){const a=cfg();
  const call=b=>fetch(a.url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+a.key},body:JSON.stringify(b)});
